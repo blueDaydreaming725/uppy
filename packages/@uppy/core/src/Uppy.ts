@@ -1572,7 +1572,7 @@ export class Uppy<
   /**
    * Retry a specific file that has errored.
    */
-  retryUpload(fileID: string): Promise<UploadResult<M, B> | undefined> {
+  async retryUpload(fileID: string): Promise<UploadResult<M, B> | undefined> {
     this.setFileState(fileID, {
       error: null,
       isPaused: false,
@@ -1583,7 +1583,9 @@ export class Uppy<
     const uploadID = this.#createUpload([fileID], {
       forceAllowNewUpload: true, // create new upload even if allowNewUpload: false
     })
-    return this.#runUpload(uploadID)
+    const result = await this.#runUpload(uploadID)
+    this.emit('complete', result!)
+    return result
   }
 
   logout(): void {

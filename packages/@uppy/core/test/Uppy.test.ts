@@ -1476,6 +1476,37 @@ describe('src/Core', () => {
   })
 
   describe('retries', () => {
+    it('emits complete when retryUpload finishes', async () => {
+      using core = new Core()
+      let failing = true
+      core.addUploader((fileIDs) => {
+        for (const id of fileIDs) {
+          const file = core.getFile(id)
+          if (failing) {
+            core.emit('upload-error', file, new Error('Network error'))
+          } else {
+            core.emit('upload-success', file, { status: 200, body: {} })
+          }
+        }
+      })
+      const id = core.addFile({
+        source: 'vi',
+        name: 'a.txt',
+        type: 'text/plain',
+        data: new Blob(['a']),
+      })
+      await core.upload()
+
+      const onComplete = vi.fn()
+      core.on('complete', onComplete)
+      failing = false
+      const result = await core.retryUpload(id)
+
+      expect(onComplete).toHaveBeenCalledTimes(1)
+      expect(onComplete.mock.calls[0][0]).toBe(result)
+      expect(result?.successful?.map((file) => file.id)).toEqual([id])
+    })
+
     it('should start a new upload with failed files', async () => {
       const onUpload = vi.fn()
       const onRetryAll = vi.fn()
