@@ -1,0 +1,31 @@
+.changeset/token-user-facing-retry.md
+  s_e04fe275481a9b::t_cc21ada1ca5a61 1-5
+packages/@uppy/core/src/utils/UserFacingApiError.ts
+  s_e84a778e4ff297::t_7c8960347e8e60 22-25,28
+packages/@uppy/core/test/companion-client/RequestClient.test.ts
+  s_e04fe275481a9b::t_b15b0cd1763a5b 45-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "10a040c533afb46197029035123fc610cd73150d",
+  "prompts": {},
+  "sessions": {
+    "s_e04fe275481a9b": {
+      "agent_id": {
+        "tool": "deepseekharness",
+        "id": "e92d6573-f9ad-4fca-8c56-d614d42f410f",
+        "model": "deepseek-v4.1-flash"
+      },
+      "human_author": "yuxuan.weng <wengyx@trip.com>"
+    },
+    "s_e84a778e4ff297": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21730-c937-7703-a260-7be815ddc0ea",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "yuxuan.weng <wengyx@trip.com>"
+    }
+  }
+}
