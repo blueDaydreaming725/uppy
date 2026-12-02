@@ -42,6 +42,71 @@ describe('RequestClient', () => {
     expect(responseHook).not.toHaveBeenCalled()
     expect(client.hostname).toBe('http://companion.test')
   })
+
+  it.each([
+    {
+      name: 'non-retryable user-facing response',
+      responses: [
+        { status: 413, body: { message: 'The upload was refused.' } },
+      ],
+      requests: 1,
+      errorName: 'UserFacingApiError',
+    },
+    {
+      name: 'retryable user-facing response',
+      responses: [
+        { status: 429, body: { message: 'Slow down.' } },
+        { status: 413, body: {} },
+      ],
+      requests: 2,
+      errorName: 'HttpError',
+    },
+  ])(
+    'handles a $name according to the token retry policy',
+    async ({ responses, requests, errorName }) => {
+      using uppy = new Uppy()
+      const client = new RequestClient(uppy, {
+        companionUrl: 'http://companion.test',
+      })
+      const file = {
+        id: 'remote-file',
+        remote: { url: 'url/get', body: {} },
+      } as any
+      using _getFile = vi.spyOn(uppy, 'getFile').mockReturnValue(file)
+      const onError = vi.fn()
+      uppy.on('upload-error', onError)
+      let requestCount = 0
+      network.use(
+        http.post('http://companion.test/url/get', () => {
+          const response = responses[requestCount++]
+          return HttpResponse.json(response.body, { status: response.status })
+        }),
+      )
+      const queue = {
+        wrapPromiseFunction: (fn: () => Promise<void>) => () => ({
+          abortOn: fn,
+        }),
+      }
+
+      const upload = client.uploadRemoteFile(
+        file,
+        {},
+        {
+          signal: new AbortController().signal,
+          getQueue: () => queue,
+        },
+      )
+      await expect(upload).rejects.toMatchObject({ name: errorName })
+
+      expect(requestCount).toBe(requests)
+      expect(onError).toHaveBeenCalledTimes(1)
+      expect(onError.mock.calls[0][0]).toBe(file)
+      expect(onError.mock.calls[0][1]).toMatchObject({ name: errorName })
+      if (errorName === 'UserFacingApiError') {
+        expect(onError.mock.calls[0][1].message).toBe('The upload was refused.')
+      }
+    },
+  )
 })
 
 describe('Companion self-identification', () => {

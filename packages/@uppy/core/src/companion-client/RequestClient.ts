@@ -56,6 +56,13 @@ class HttpError extends Error {
   }
 }
 
+const isRetryableHttpError = ({ statusCode }: { statusCode?: number }) =>
+  statusCode != null &&
+  ([408, 409, 429, 418, 423].includes(statusCode) ||
+    (statusCode >= 500 &&
+      statusCode <= 599 &&
+      ![501, 505].includes(statusCode)))
+
 async function handleJSONResponse<ResJson>(res: Response): Promise<ResJson> {
   if (res.status === authErrorStatusCode) {
     throw new AuthError()
@@ -85,10 +92,11 @@ async function handleJSONResponse<ResJson>(res: Response): Promise<ResJson> {
       throw new UserFacingApiError(
         typeof message === 'string' ? message : code,
         code,
+        res.status,
       )
     }
     if (typeof message === 'string' && message) {
-      throw new UserFacingApiError(message)
+      throw new UserFacingApiError(message, undefined, res.status)
     }
   }
 
@@ -377,15 +385,16 @@ export default class RequestClient<M extends Meta, B extends Body> {
     } catch (outerErr) {
       // throwing AbortError will cause p-retry to stop retrying
       if (isAuthError(outerErr)) throw new AbortError(outerErr)
+      if (
+        outerErr instanceof UserFacingApiError &&
+        !isRetryableHttpError(outerErr)
+      ) {
+        throw new AbortError(outerErr)
+      }
 
       if (!(outerErr instanceof Error) || outerErr.cause == null) throw outerErr
       const err = outerErr.cause
 
-      const isRetryableHttpError = ({ statusCode }: HttpError) =>
-        [408, 409, 429, 418, 423].includes(statusCode) ||
-        (statusCode >= 500 &&
-          statusCode <= 599 &&
-          ![501, 505].includes(statusCode))
       if (err instanceof HttpError && !isRetryableHttpError(err)) {
         throw new AbortError(err)
       }

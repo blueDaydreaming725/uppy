@@ -19,9 +19,13 @@ class UserFacingApiError extends Error {
   /** Companion's error code; see `companion-client/errorCodes.ts`. */
   code: ErrorCode | undefined
 
-  constructor(message: string, code?: ErrorCode) {
+  /** HTTP status when Companion returned this error. */
+  statusCode: number | undefined
+
+  constructor(message: string, code?: ErrorCode, statusCode?: number) {
     super(message)
     this.code = code
+    this.statusCode = statusCode
   }
 }
 
