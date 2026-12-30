@@ -397,7 +397,11 @@ export default class S3Uploader<M extends Meta, B extends Body> {
             key,
             uploadId,
             // Sliced here, not up front, so only admitted parts exist.
-            data: this.#data.slice(start, end),
+            // Whole-file parts go unsliced: Chrome rejects slices past a file's real size.
+            data:
+              start === 0 && end === this.#data.size
+                ? this.#data
+                : this.#data.slice(start, end),
             partNumber: index + 1,
             onProgress: (bytesUploaded: number) => {
               this.#chunkState[index].uploaded = bytesUploaded

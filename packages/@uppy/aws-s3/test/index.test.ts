@@ -266,6 +266,104 @@ describe('AwsS3', () => {
       ])
     })
 
+    test('sends the File without slicing when a multipart upload has one whole-file part (#7173)', async () => {
+      const { signRequest, registerHandlers } = createMultipartMocks()
+      registerHandlers()
+
+      const partBodies = new Map<number, Uint8Array>()
+      network.use(
+        http.put(s3Url, async ({ request }) => {
+          const partNumber = Number(
+            new URL(request.url).searchParams.get('partNumber'),
+          )
+          partBodies.set(
+            partNumber,
+            new Uint8Array(await request.arrayBuffer()),
+          )
+          return new HttpResponse('', {
+            status: 200,
+            headers: { ETag: '"etag-1"' },
+          })
+        }),
+      )
+
+      const bytes = new Uint8Array(100_000).map((_, i) => i % 251)
+      const file = new File([bytes], 'photo.jpg', { type: 'image/jpeg' })
+      const sliceSpy = vi.spyOn(file, 'slice').mockImplementation(() => {
+        throw new DOMException('The file could not be read', 'NotReadableError')
+      })
+      onTestFinished(() => sliceSpy.mockRestore())
+
+      using core = new Core().use(AwsS3, {
+        s3Endpoint: 'https://companion.example.com',
+        region: 'us-east-1',
+        signRequest,
+        shouldUseMultipart: true,
+      })
+      core.addFile({
+        source: 'test',
+        name: file.name,
+        type: file.type,
+        data: file,
+      })
+
+      const result = await core.upload()
+      expect(result?.failed).toEqual([])
+      expect(result?.successful).toHaveLength(1)
+      expect(sliceSpy).not.toHaveBeenCalled()
+      expect(partBodies.get(1)).toEqual(bytes)
+    })
+
+    test('still slices parts that do not cover the whole file in a multipart upload', async () => {
+      const { signRequest, registerHandlers } = createMultipartMocks()
+      registerHandlers()
+
+      const partBodies = new Map<number, Uint8Array>()
+      network.use(
+        http.put(s3Url, async ({ request }) => {
+          const partNumber = Number(
+            new URL(request.url).searchParams.get('partNumber'),
+          )
+          partBodies.set(
+            partNumber,
+            new Uint8Array(await request.arrayBuffer()),
+          )
+          return new HttpResponse('', {
+            status: 200,
+            headers: { ETag: '"etag-1"' },
+          })
+        }),
+      )
+
+      const bytes = new Uint8Array(11 * MB).map((_, i) => i % 251)
+      const file = new File([bytes], 'large.jpg', { type: 'image/jpeg' })
+      const sliceSpy = vi.spyOn(file, 'slice')
+      onTestFinished(() => sliceSpy.mockRestore())
+
+      using core = new Core().use(AwsS3, {
+        s3Endpoint: 'https://companion.example.com',
+        region: 'us-east-1',
+        signRequest,
+        shouldUseMultipart: true,
+        getChunkSize: () => 5 * MB,
+      })
+      core.addFile({
+        source: 'test',
+        name: file.name,
+        type: file.type,
+        data: file,
+      })
+
+      const result = await core.upload()
+      expect(result?.failed).toEqual([])
+      expect(result?.successful).toHaveLength(1)
+      expect(sliceSpy).toHaveBeenCalledTimes(3)
+      expect(partBodies.size).toBe(3)
+      expect(partBodies.get(1)).toEqual(bytes.subarray(0, 5 * MB))
+      expect(partBodies.get(2)).toEqual(bytes.subarray(5 * MB, 10 * MB))
+      expect(partBodies.get(3)).toEqual(bytes.subarray(10 * MB))
+    })
+
     test('sends an empty file with a single PUT even when asked for multipart', async () => {
       const { signRequest, operations, registerHandlers } =
         createMultipartMocks()
